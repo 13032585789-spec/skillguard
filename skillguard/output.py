@@ -17,18 +17,30 @@ def _c(text: str, key: str, color: bool) -> str:
     return f"{_COLORS[key]}{text}{_COLORS['reset']}" if color else text
 
 
+def _n(k: int, word: str) -> str:
+    return f"{k} {word}" if k == 1 else f"{k} {word}s"
+
+
+def _short(snippet: str, width: int = 88) -> str:
+    return snippet if len(snippet) <= width else snippet[: width - 1] + "…"
+
+
 def to_text(res: ScanResult, color: bool = True, min_severity: str = "low") -> str:
     floor = SEVERITY_RANK[min_severity]
     lines = [_c(f"SkillGuard {VERSION}", "bold", color) + _c(f"  scanned {res.root}", "dim", color), ""]
     for s in res.skills:
         shown = [f for f in s.findings if SEVERITY_RANK[f.severity] >= floor]
+        if s.name == "(outside any skill)" and not s.findings:
+            continue  # loose READMEs etc. next to the Skills: only worth a row if something was found
         grade = _c(f" {s.grade} ", s.grade, color)
         lines.append(f"{grade} {_c(s.name, 'bold', color)}  "
-                     + _c(f"score {s.score}/100 · {s.files} files · {s.path}", "dim", color))
+                     + _c(f"score {s.score}/100 · {_n(s.files, 'file')}"
+                          + (f" · {s.path}" if s.path not in (".", s.name) else ""), "dim", color))
         for f in shown:
             sev = _c(f"{f.severity.upper():<8}", f.severity, color)
             lines.append(f"    {sev} {f.rule}  {f.title}")
-            lines.append(_c(f"             {f.file}:{f.line}  ", "dim", color) + f.snippet)
+            lines.append(_c(f"             {f.file}:{f.line}", "dim", color))
+            lines.append(f"               {_short(f.snippet)}")
             if f.note:
                 lines.append(_c(f"             note: {f.note}", "dim", color))
         if shown:
@@ -36,7 +48,7 @@ def to_text(res: ScanResult, color: bool = True, min_severity: str = "low") -> s
     counts = {sev: sum(f.severity == sev for f in res.findings) for sev in reversed(SEVERITY_RANK)}
     summary = ", ".join(f"{n} {sev}" for sev, n in counts.items() if n) or "no findings"
     n_sk = sum(1 for s in res.skills if s.name != "(outside any skill)")
-    lines.append(f"{n_sk} skill(s), {res.files_scanned} file(s): {summary}")
+    lines.append(f"{_n(n_sk, 'skill')}, {_n(res.files_scanned, 'file')}: {summary}")
     if res.findings:
         lines.append(_c("Explain a rule: skillguard rules   ·   silence a line: "
                         "# skillguard: ignore SG-XXX", "dim", color))
