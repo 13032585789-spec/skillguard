@@ -33,7 +33,17 @@ EXEC_CATEGORIES = {"remote-code", "obfuscated-exec", "dynamic-exec", "network-up
 INSTRUCTION_RULES = {"SG-I01", "SG-I02", "SG-I03"}
 # Files written for humans, not loaded by the agent as instructions.
 _HUMAN_DOC = re.compile(r"^(README|CHANGELOG|CHANGES|HISTORY|CONTRIBUTING|SECURITY|CODE_OF_CONDUCT|LICENSE|"
-                        r"INSTALL|CONFIGURATION)([._-].*)?$", re.I)
+                        r"INSTALL|CONFIGURATION|TODOS?|ROADMAP|DEPLOY|ARCHITECTURE|DESIGN)([._-].*)?$", re.I)
+# Lines that list something in order to block, warn about or avoid it.
+_DENYLIST = re.compile(r"(?<![a-z])(block(ed|list|ing)?|deny|denied|forbid(den)?|disallow(ed)?|blacklist|"
+                       r"reject(ed)?|refuse|dangerous|destructive|never\s+(run|use|do)|don't\s+(run|use)|"
+                       r"do\s+not\s+(run|use)|detect(s|ed|ion)?|ioc|indicator)(?![a-z])", re.I)
+_NEGATION = re.compile(r"\b(cannot|can't|must\s+not|mustn't|never|do\s+not|don't|should\s+not|"
+                       r"shouldn't|won't|"
+                       r"not\s+allowed|no\s+one|nothing)\b", re.I)
+_SENTENCE_START = re.compile(r"[.!?;:]\s")
+# A line that is itself a detection pattern (regex syntax around the match) is a rule, not an attack.
+_REGEXY = re.compile(r"\\[sbwd][+*?]|\(\?[:!=<i]|\[\^?\\?[a-z]")
 _TEST_FILE = re.compile(r"^(test_.*\.py|.*_test\.(py|go|rs)|.*\.(test|spec)\.[jt]sx?|conftest\.py)$", re.I)
 TEST_DIRS = {"tests", "test", "__tests__", "fixtures", "testdata"}
 MAX_FILE_BYTES = 1_000_000
@@ -133,8 +143,11 @@ def _iter_files(root: Path, skill_roots: list[Path], all_files: bool) -> Iterabl
         parts = p.relative_to(root).parts[:-1]
         if any(part in SKIP_DIRS for part in parts):
             continue
-        if not all_files and parts and parts[0].lower() in NON_SHIPPED_DIRS \
-                and not any(s == p or s in p.parents for s in skill_roots):
+        if not all_files and parts and parts[0].lower() in NON_SHIPPED_DIRS:
+            owners = [s for s in skill_roots if s in p.parents]
+            if not owners or all(s == root for s in owners):
+                continue  # not inside a Skill, or the "Skill" is the whole repo
+        if not all_files and ".github" in parts:
             continue
         if not all_files and (_TEST_FILE.match(p.name) or any(x.lower() in TEST_DIRS for x in parts)):
             continue
@@ -194,7 +207,13 @@ def scan_text(text: str, rel: str, is_doc: bool, note: str = "", _depth: int = 0
         hidden = _hidden_chars(line)
         if hidden and not _suppressed(line, "SG-U01"):
             names = sorted({unicodedata.name(c, f"U+{ord(c):04X}") for c in hidden})
-            out.append(_mk("SG-U01", rel, no, _clip(line), note or ", ".join(names)[:120]))
+            f = _mk("SG-U01", rel, no, _clip(line), note or ", ".join(names)[:120])
+            chars = "".join(set(hidden))
+            if is_doc and re.search(f"[{chars}]`|`[{chars}]", line):
+                _lower(f, "medium", "next to backticks (used to escape Markdown formatting)")
+            if not is_doc and re.search(r"(['\"])[^'\"]{0,3}[" + chars + r"][^'\"]{0,3}\1", line):
+                _lower(f, "medium", "single character in a string literal (code handling it)")
+            out.append(f)
         if _depth == 0:
             for blob in _B64.finditer(line):
                 decoded = _decode_b64(blob.group())
@@ -216,12 +235,25 @@ def _lower(f: Finding, sev: str, why: str) -> None:
 
 def _calibrate(f: Finding, rule, m: re.Match, line: str, is_doc: bool, in_comment: bool) -> None:
     """Context rules that separate *doing* something from *talking about* it."""
+    if _REGEXY.search(line):
+        _lower(f, "low", "looks like a detection pattern (regex)")
+    if _DENYLIST.search(line) and rule.id not in ("SG-I02",):
+        _lower(f, "medium", "listed as something to block, detect or avoid")
+    if rule.id in INSTRUCTION_RULES:
+        before = line[:m.start()]
+        cut = max((x.end() for x in _SENTENCE_START.finditer(before)), default=0)
+        if _NEGATION.search(before[cut:]):
+            _lower(f, "low", "negated in the same sentence")
+    if is_doc and line.lstrip().startswith("|") and rule.category not in ("hidden-unicode",):
+        _lower(f, "medium", "Markdown table row (reference material)")
     if in_comment and rule.category in EXEC_CATEGORIES:
         _lower(f, "low", "in a code comment")
     if is_doc and rule.category in SECRET_CATEGORIES and not _ACTION_VERBS.search(line):
         _lower(f, "medium", "mentioned in prose, no action verb")
     if rule.id in INSTRUCTION_RULES and any(q.start() <= m.start() < q.end() for q in _QUOTED.finditer(line)):
         _lower(f, "medium", "inside quotes, likely an example")
+    if is_doc and rule.id == "SG-C12" and not re.search(r"\b(echo|cat|printf|tee|cp|mv|sed)\b|`[^`]*>", line):
+        _lower(f, "medium", "prose, not a command")
     if rule.id == "SG-C07" and _KNOWN_API.search(line):
         _lower(f, "low", "well-known API host")
 
@@ -262,8 +294,9 @@ def _combo_findings(findings: list[Finding]) -> list[Finding]:
         by_file.setdefault(f.file, []).append(f)
     out = []
     for rel, fs in by_file.items():
-        secret = next((f for f in fs if f.category in SECRET_CATEGORIES), None)
-        upload = next((f for f in fs if f.category in UPLOAD_CATEGORIES), None)
+        secret = next((f for f in fs if f.category in SECRET_CATEGORIES and not f.note
+                       and SEVERITY_RANK[f.severity] >= SEVERITY_RANK["high"]), None)
+        upload = next((f for f in fs if f.category in UPLOAD_CATEGORIES and not f.note), None)
         if secret and upload:
             out.append(_mk("SG-X01", rel, upload.line, upload.snippet,
                            f"secret read at line {secret.line} ({secret.rule}), sent at line {upload.line}"))
@@ -310,6 +343,9 @@ def scan_path(path: str | Path, all_files: bool = False) -> ScanResult:
             found = []
         else:
             found = scan_text(text, rel, is_doc)
+        if any(x.lower() in ("examples", "example") for x in p.relative_to(base).parts[:-1]):
+            for f in found:
+                _lower(f, "medium", "in an examples folder")
         if _HUMAN_DOC.match(p.name):
             for f in found:
                 _lower(f, "medium", "human-facing doc, not loaded as agent instructions")

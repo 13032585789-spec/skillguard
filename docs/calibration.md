@@ -28,5 +28,8 @@ Chrome cookies via the macOS keychain and `~/.netrc` (a documented feature), `~/
 in install guides, and an offensive-security Skill pack that contains attack payloads by
 design. None of this is evidence of malice.
 
+A second round on 100 popular Skill repos, with hand-labelled precision per rule, is in
+[study-2026-12.md](study-2026-12.md).
+
 Still missing: a held-out labelled set (real malicious Skills from public reports, plus
 benign Skills not used for tuning). Until then there is no accuracy number to report.

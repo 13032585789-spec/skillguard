@@ -67,8 +67,10 @@ Read these before trusting a grade.
 - `samples/` holds 7 malicious and 4 benign Skills written by the author, and the rules were
   tuned on them. Passing them is a regression test, not an accuracy number.
 - On real projects, most findings are risky *patterns* (an official installer piped into
-  `bash`), not proof of malice. See [docs/calibration.md](docs/calibration.md) for how the
-  rules were checked against popular Skill repos.
+  `bash`), not proof of malice. On 100 popular Skill repos, hand-checked precision ranged from
+  14/14 (remote script piped into a shell) to 0/9 (destructive-command rule, which mostly hits
+  blocklists). See [docs/study-2026-12.md](docs/study-2026-12.md) and
+  [docs/calibration.md](docs/calibration.md).
 
 ## Development
 

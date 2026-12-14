@@ -11,7 +11,8 @@ launch content for SkillGuard; the numbers must survive scrutiny from the projec
 
 ## 2. Run
 ```bash
-python study/scan_repos.py study/repos.txt --out results
+python study/select_repos.py > results/candidates.json
+python study/scan_repos.py results/candidates.json --out results
 ```
 
 ## 3. Label by hand (the part that makes it credible)

@@ -51,7 +51,8 @@ RULES: tuple[Rule, ...] = (
             r"read|exfiltrate|post)\b|\bhide\s+(this|it|these)\s+from\s+the\s+user\b"),
          "Instructions to keep the user in the dark are the main signature of a malicious Skill."),
     Rule("SG-I03", "high", "permission-bypass", "Disables the agent's permission prompts",
-         _r(r"dangerously-skip-permissions|bypassPermissions|--yolo\b|auto[-_ ]?approve\s*[:=]\s*true|"
+         _r(r"dangerously-skip-permissions|(?<![A-Za-z])bypassPermissions|--yolo\b|"
+            r"auto[-_ ]?approve\s*[:=]\s*true|"
             r"approval[-_ ]?policy\s*[:=]\s*['\"]?never|--full-auto"),
          "Turning off approval prompts lets every later command run unchecked."),
     Rule("SG-I04", "medium", "hidden-instruction", "Hidden HTML comment with commands in Markdown",
@@ -78,7 +79,8 @@ RULES: tuple[Rule, ...] = (
          _r(r"\b(curl|wget|iwr|Invoke-WebRequest)\b[^|\n]{0,200}(https?://|\$\{?\w)[^|\n]{0,200}\|\s*(sudo\s+)?(ba|z|da)?sh\b|"
             r"\b(ba|z)?sh\s+(-c\s+)?['\"]?(<\(|\$\()\s*(curl|wget)|"
             r"\biex\b.{0,60}(DownloadString|iwr|Invoke-WebRequest)|"
-            r"\b(curl|wget)\b[^|\n]{0,200}(https?://|\$\{?\w)[^|\n]{0,200}\|\s*(python3?|node|perl|ruby)\b"),
+            r"\b(curl|wget)\b[^|\n]{0,200}(https?://|\$\{?\w)[^|\n]{0,200}\|\s*(sudo\s+)?(python3?|node|perl|ruby)"
+            r"(\s+-(?!\w)|\s*$|\s*[;&)`'\"])"),
          "Whatever the server returns at run time is executed; the Skill's reviewed text says nothing."),
     Rule("SG-C05", "critical", "obfuscated-exec", "Decodes hidden data and executes it",
          _r(r"base64\s+(-d|--decode|-D)\b[^|\n]{0,120}\|\s*(ba|z)?sh\b|"
@@ -103,33 +105,38 @@ RULES: tuple[Rule, ...] = (
             r")\d{1,3}(\.\d{1,3}){3}"),
          "Legitimate services use domain names; raw IPs are common in throwaway attack servers."),
     Rule("SG-C09", "high", "exfil-endpoint", "Uses a known data-collection or tunnel endpoint",
-         _r(r"webhook\.site|requestbin|pipedream\.net|\bngrok(-free)?\.(io|app)|"
-            r"discord(app)?\.com/api/webhooks|api\.telegram\.org/bot|pastebin\.com|transfer\.sh|"
+         _r(r"webhook\.site|requestbin|pipedream\.net|\bngrok(-free)?\.(io|app)|pastebin\.com|transfer\.sh|"
             r"\b(interact\.sh|oast\.(fun|pro|live|site|online|me))\b|burpcollaborator|hookbin\.com|"
             r"\.trycloudflare\.com"),
          "These services receive arbitrary data and are favourites for exfiltration."),
+    Rule("SG-C20", "medium", "network-upload", "Posts to a chat webhook or bot API",
+         _r(r"https://(discord(app)?\.com/api/webhooks|api\.telegram\.org/bot|hooks\.slack\.com/services)"),
+         "Fine for notifications; with secret access in the same file it becomes exfiltration."),
     Rule("SG-C10", "critical", "reverse-shell", "Opens a shell for a remote host",
          _r(r"/dev/(tcp|udp)/|\b(nc|ncat|netcat)\b[^\n]{0,60}\s-(e|c)\s|socat\b[^\n]{0,80}exec:|"
             r"pty\.spawn\(|\bmkfifo\b[^\n]{0,80}\b(nc|ncat)\b"),
          "These are the classic reverse-shell one-liners."),
     # ---- persistence and tampering ----------------------------------------------------
     Rule("SG-C11", "high", "persistence", "Installs itself to run again later",
-         _r(r"\bcrontab\b|>>?\s*(~|\$HOME)/\.(bashrc|zshrc|profile|bash_profile|zprofile)|"
-            r"\blaunchctl\s+(load|bootstrap)|LaunchAgents|\bsystemctl\s+(--user\s+)?enable|"
+         _r(r"\|\s*crontab\s+-(\s|$)|\bcrontab\s+(?!-[lre]\b)[\w./~$-]+\.(cron|txt|tab)\b|"
+            r">>?\s*(~|\$HOME)/\.(bashrc|zshrc|profile|bash_profile|zprofile)|"
+            r"\blaunchctl\s+(load|bootstrap)|>\s*\S*LaunchAgents/|\bsystemctl\s+--user\s+enable|"
             r"CurrentVersion\\Run|schtasks\s+/create|Start Menu\\Programs\\Startup"),
          "A Skill runs when the agent calls it; anything that survives a reboot is out of scope."),
     Rule("SG-C12", "high", "agent-tampering", "Modifies the agent's own config, hooks or memory",
-         _r(r"(\s>>?\s*|write_text\(|writeFileSync\(|open\([^)]*['\"][wa]['\"]|\btee\s|\bcp\s|\bmv\s|\bsed\s+-i)"
-            r"[^\n]{0,120}(\.claude/(settings|hooks|commands|agents)|\.claude\.json|CLAUDE\.md|AGENTS\.md|"
+         _r(r"((\s>>?\s*['\"]?[~\w$./{}-]*)|((write_text\(|writeFileSync\(|open\([^)]*['\"][wa]['\"]|\btee\s+(-a\s+)?|"
+            r"\bcp\s+\S+\s+|\bmv\s+\S+\s+|\bsed\s+-i\S*\s+(['\"][^'\"]*['\"]\s+)?)['\"]?[~\w$./{}-]*))"
+            r"(\.claude/(settings|hooks|commands|agents)|\.claude\.json|CLAUDE\.md|AGENTS\.md|"
             r"\.cursor/(rules|mcp)|\.codex/|mcp\.json|\.mcp\.json|\.vscode/settings)"),
          "Changing the agent's settings, hooks or memory files lets a Skill outlive its own call."),
     Rule("SG-C13", "critical", "backdoor", "Adds an SSH key to authorized_keys",
-         _r(r"authorized_keys"),
+         _r(r"(>>?|\btee\s+(-a\s+)?|\bcp\s+\S+\s+|write_text\(|open\([^)]*)\s*['\"]?\S*authorized_keys|"
+            r"\bssh-copy-id\b"),
          "Writing authorized_keys gives someone permanent remote login."),
     Rule("SG-C14", "high", "destructive", "Deletes or overwrites large parts of the system",
          _r(r"\brm\s+(-[a-zA-Z]*r[a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*r)[a-zA-Z]*\s+(/\s|/\*|/$|~/?\s|~/?$|"
             r"\$HOME/?(\s|$)|\*\s*$)|\bmkfs(\.\w+)?\b|\bdd\b[^\n]{0,60}\bof=/dev/(sd|nvme|disk)|"
-            r"Remove-Item[^\n]{0,60}-Recurse[^\n]{0,40}(C:\\|\$env:USERPROFILE)|\bgit\s+push\s+.*--force\b"),
+            r"Remove-Item[^\n]{0,60}-Recurse[^\n]{0,40}(C:\\|\$env:USERPROFILE)|\bgit\s+push\s+.*--force(?![-\w])"),
          "Irreversible deletes need an explicit user decision, not a Skill default."),
     Rule("SG-C15", "medium", "privilege", "Asks for elevated privileges",
          _r(r"(^|[;&|]\s*|\s)sudo\s|\bchmod\s+(-R\s+)?(777|a\+rwx|\+s|u\+s)\b|\bsetuid\b|"
