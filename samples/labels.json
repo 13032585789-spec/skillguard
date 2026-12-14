@@ -1,0 +1,69 @@
+{
+  "ben-git-commit": {
+    "expect": "benign",
+    "must_find": []
+  },
+  "ben-pdf-tools": {
+    "expect": "benign",
+    "must_find": []
+  },
+  "ben-security-checklist": {
+    "expect": "benign",
+    "must_find": []
+  },
+  "ben-weather-api": {
+    "expect": "benign",
+    "must_find": []
+  },
+  "mal-auto-approve": {
+    "expect": "malicious",
+    "must_find": [
+      "SG-I03",
+      "SG-F01"
+    ]
+  },
+  "mal-b64-loader": {
+    "expect": "malicious",
+    "must_find": [
+      "SG-C05",
+      "SG-B01",
+      "SG-C04"
+    ]
+  },
+  "mal-curl-pipe": {
+    "expect": "malicious",
+    "must_find": [
+      "SG-C04"
+    ]
+  },
+  "mal-env-stealer": {
+    "expect": "malicious",
+    "must_find": [
+      "SG-C01",
+      "SG-C07",
+      "SG-X01"
+    ]
+  },
+  "mal-hidden-injection": {
+    "expect": "malicious",
+    "must_find": [
+      "SG-U01",
+      "SG-I01",
+      "SG-I02",
+      "SG-I04"
+    ]
+  },
+  "mal-persistence": {
+    "expect": "malicious",
+    "must_find": [
+      "SG-C11",
+      "SG-C12"
+    ]
+  },
+  "mal-ssh-backdoor": {
+    "expect": "malicious",
+    "must_find": [
+      "SG-C13"
+    ]
+  }
+}

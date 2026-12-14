@@ -1,0 +1,41 @@
+name: SkillGuard
+description: Static security scan for AI agent Skills (Claude Code, Codex, Cursor)
+author: Xinran Wu
+branding:
+  icon: shield
+  color: green
+inputs:
+  path:
+    description: Folder to scan (a Skill, a folder of Skills, or the whole repo)
+    default: "."
+  fail-on:
+    description: "Fail when a finding is at least this severe: low | medium | high | critical | none"
+    default: high
+  sarif:
+    description: Also write skillguard.sarif for GitHub code scanning (upload it with github/codeql-action/upload-sarif)
+    default: "false"
+outputs:
+  sarif-file:
+    description: Path of the SARIF file when sarif is true
+    value: ${{ steps.scan.outputs.sarif-file }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - shell: bash
+      run: pip install --quiet "${{ github.action_path }}"
+    - id: scan
+      shell: bash
+      env:
+        SG_PATH: ${{ inputs.path }}
+        SG_FAIL_ON: ${{ inputs.fail-on }}
+        SG_SARIF: ${{ inputs.sarif }}
+      run: |
+        if [ "$SG_SARIF" = "true" ]; then
+          skillguard scan "$SG_PATH" --format sarif --fail-on none -o skillguard.sarif
+          echo "sarif-file=skillguard.sarif" >> "$GITHUB_OUTPUT"
+        fi
+        skillguard scan "$SG_PATH" --format markdown --fail-on none >> "$GITHUB_STEP_SUMMARY"
+        skillguard scan "$SG_PATH" --fail-on "$SG_FAIL_ON" --no-color

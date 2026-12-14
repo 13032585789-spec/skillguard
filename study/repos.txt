@@ -1,0 +1,10 @@
+# One GitHub repo per line (owner/repo or URL). Lines starting with # are ignored.
+# Seed list: Skill repos seen on GitHub Trending in Nov-Dec 2026. Extend to ~100 before publishing.
+anthropics/skills
+obra/superpowers
+mattpocock/skills
+google-labs-code/stitch-skills
+mvanhorn/last30days-skill
+cathrynlavery/diagram-design
+HKUDS/CLI-Anything
+elementalsouls/Claude-BugHunter
